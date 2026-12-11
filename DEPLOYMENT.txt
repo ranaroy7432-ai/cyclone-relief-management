@@ -1,0 +1,13 @@
+QUICK DEPLOYMENT CHECKLIST
+
+This project requires Node.js + Express + MySQL. It cannot be hosted as a static GitHub Pages site.
+
+1. Create a private GitHub repository and upload all project files except .env and node_modules.
+2. Provision a persistent MySQL 8 database with your hosting provider. Import sql/schema.sql.
+3. Create a Node.js web service from the repository. Build: npm install. Start: npm start.
+4. Configure environment variables: PORT (provider usually supplies it), NODE_ENV=production, JWT_SECRET, DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, ADMIN_NAME, ADMIN_EMAIL, ADMIN_PASSWORD.
+5. Deploy. Test https://YOUR-HOST/api/health .
+6. Open https://YOUR-HOST and sign in with ADMIN_EMAIL and ADMIN_PASSWORD.
+7. Share the public HTTPS root URL in WhatsApp. The teacher can open the website on phone or computer.
+
+Never commit .env. Do not enter real disaster-victim or medical data in a public student demo.
