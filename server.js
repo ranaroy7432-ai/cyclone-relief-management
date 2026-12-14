@@ -93,21 +93,26 @@ async function bootstrap(){
     const configuredPassword=process.env.ADMIN_PASSWORD||'ChangeMe123!';
     if(!rows.length){const hash=await bcrypt.hash(configuredPassword,12);await pool.query('INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,?)',[process.env.ADMIN_NAME||'System Administrator',email,hash,'admin']);console.log(`Initial admin created: ${email}`);}
     else if(process.env.RESET_ADMIN_PASSWORD==='true'){const hash=await bcrypt.hash(configuredPassword,12);await pool.query('UPDATE users SET password_hash=?,active=TRUE,role=\'admin\' WHERE email=?',[hash,email]);console.log(`Admin password reset completed: ${email}`);}
-    // Create demo role accounts and sample operational records once, for project presentation.
-    const demoAccounts = [
-      ['Relief Staff','staff@cyclonerelief.local','Staff@Relief2026!','staff'],
-      ['Relief Volunteer','volunteer@cyclonerelief.local','Volunteer@Relief2026!','volunteer']
+    // Keep exactly the three requested login accounts; remove legacy demo logins.
+    await pool.query('DELETE FROM users WHERE email IN (?,?,?)',
+      ['admin@cyclonerelief.local','staff@cyclonerelief.local','volunteer@cyclonerelief.local']);
+    const currentAccounts = [
+      [process.env.ADMIN_NAME||'System Administrator',email,configuredPassword,'admin'],
+      ['Relief Staff',process.env.STAFF_EMAIL||'staff@cyclone.local',process.env.STAFF_PASSWORD||'staff2026','staff'],
+      ['Relief Volunteer',process.env.VOLUNTEER_EMAIL||'volunteer@cyclone.local',process.env.VOLUNTEER_PASSWORD||'volunteer2026','volunteer']
     ];
-    for (const [name,mail,pwd,role] of demoAccounts) {
-      const [found]=await pool.query('SELECT user_id FROM users WHERE email=?',[mail]);
-      if(!found.length) await pool.query('INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,?)',[name,mail,await bcrypt.hash(pwd,12),role]);
+    for (const [name,mail,pwd,role] of currentAccounts) {
+      const hash=await bcrypt.hash(pwd,12);
+      await pool.query('INSERT INTO users(name,email,password_hash,role,active) VALUES(?,?,?,?,TRUE) ON DUPLICATE KEY UPDATE name=VALUES(name),password_hash=VALUES(password_hash),role=VALUES(role),active=TRUE',
+        [name,mail,hash,role]);
     }
+    console.log('Exactly three current user accounts are configured.');
     const [[campCount]]=await pool.query('SELECT COUNT(*) total FROM camps');
     if(Number(campCount.total)===0){
       const [c1]=await pool.query('INSERT INTO camps(name,location,capacity,contact) VALUES(?,?,?,?)',['Sundarban Relief Camp','Basanti, South 24 Parganas',120,'9000000001']);
       const [c2]=await pool.query('INSERT INTO camps(name,location,capacity,contact) VALUES(?,?,?,?)',['Kakdwip Community Camp','Kakdwip, South 24 Parganas',80,'9000000002']);
-      const staffId=(await pool.query('SELECT user_id FROM users WHERE email=?',['staff@cyclonerelief.local']))[0][0].user_id;
-      const volunteerId=(await pool.query('SELECT user_id FROM users WHERE email=?',['volunteer@cyclonerelief.local']))[0][0].user_id;
+      const staffId=(await pool.query('SELECT user_id FROM users WHERE email=?',[process.env.STAFF_EMAIL||'staff@cyclone.local']))[0][0].user_id;
+      const volunteerId=(await pool.query('SELECT user_id FROM users WHERE email=?',[process.env.VOLUNTEER_EMAIL||'volunteer@cyclone.local']))[0][0].user_id;
       const families=[
         ['Amit Das','9000000011','Basanti village',c1.insertId,4,2,'Urgent'],
         ['Mina Mondal','9000000012','Jharkhali',c1.insertId,3,2,'Child'],
