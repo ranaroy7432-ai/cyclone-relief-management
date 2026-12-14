@@ -93,6 +93,58 @@ async function bootstrap(){
     const configuredPassword=process.env.ADMIN_PASSWORD||'ChangeMe123!';
     if(!rows.length){const hash=await bcrypt.hash(configuredPassword,12);await pool.query('INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,?)',[process.env.ADMIN_NAME||'System Administrator',email,hash,'admin']);console.log(`Initial admin created: ${email}`);}
     else if(process.env.RESET_ADMIN_PASSWORD==='true'){const hash=await bcrypt.hash(configuredPassword,12);await pool.query('UPDATE users SET password_hash=?,active=TRUE,role=\'admin\' WHERE email=?',[hash,email]);console.log(`Admin password reset completed: ${email}`);}
+    // Create demo role accounts and sample operational records once, for project presentation.
+    const demoAccounts = [
+      ['Relief Staff','staff@cyclonerelief.local','Staff@Relief2026!','staff'],
+      ['Relief Volunteer','volunteer@cyclonerelief.local','Volunteer@Relief2026!','volunteer']
+    ];
+    for (const [name,mail,pwd,role] of demoAccounts) {
+      const [found]=await pool.query('SELECT user_id FROM users WHERE email=?',[mail]);
+      if(!found.length) await pool.query('INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,?)',[name,mail,await bcrypt.hash(pwd,12),role]);
+    }
+    const [[campCount]]=await pool.query('SELECT COUNT(*) total FROM camps');
+    if(Number(campCount.total)===0){
+      const [c1]=await pool.query('INSERT INTO camps(name,location,capacity,contact) VALUES(?,?,?,?)',['Sundarban Relief Camp','Basanti, South 24 Parganas',120,'9000000001']);
+      const [c2]=await pool.query('INSERT INTO camps(name,location,capacity,contact) VALUES(?,?,?,?)',['Kakdwip Community Camp','Kakdwip, South 24 Parganas',80,'9000000002']);
+      const staffId=(await pool.query('SELECT user_id FROM users WHERE email=?',['staff@cyclonerelief.local']))[0][0].user_id;
+      const volunteerId=(await pool.query('SELECT user_id FROM users WHERE email=?',['volunteer@cyclonerelief.local']))[0][0].user_id;
+      const families=[
+        ['Amit Das','9000000011','Basanti village',c1.insertId,4,2,'Urgent'],
+        ['Mina Mondal','9000000012','Jharkhali',c1.insertId,3,2,'Child'],
+        ['Rafiq Sheikh','9000000013','Gosaba',c1.insertId,5,3,'Normal'],
+        ['Sabitri Naskar','9000000014','Kakdwip',c2.insertId,2,1,'Elderly'],
+        ['Bimal Jana','9000000015','Namkhana',c2.insertId,4,2,'Patient']
+      ];
+      const familyIds=[];
+      for(const x of families){const [r]=await pool.query('INSERT INTO families(head_name,phone,address,camp_id,members_count,beds_allocated,priority,registered_by) VALUES(?,?,?,?,?,?,?,?)',[...x,staffId]);familyIds.push(r.insertId);}
+      const people=[
+        [familyIds[0],'Amit Das',38,'Male','Minor injury','Urgent'],[familyIds[0],'Puja Das',34,'Female','', 'Normal'],[familyIds[0],'Riya Das',9,'Female','', 'Child'],[familyIds[0],'Rohan Das',5,'Male','', 'Child'],
+        [familyIds[1],'Mina Mondal',31,'Female','','Normal'],[familyIds[1],'Arjun Mondal',7,'Male','','Child'],[familyIds[1],'Anika Mondal',3,'Female','','Child'],
+        [familyIds[2],'Rafiq Sheikh',45,'Male','','Normal'],[familyIds[2],'Salma Sheikh',40,'Female','','Normal'],
+        [familyIds[3],'Sabitri Naskar',68,'Female','Blood pressure monitoring','Elderly'],
+        [familyIds[4],'Bimal Jana',52,'Male','Requires medical follow-up','Patient']
+      ];
+      for(const p of people) await pool.query('INSERT INTO persons(family_id,full_name,age,gender,health_note,priority) VALUES(?,?,?,?,?,?)',p);
+      const stock=[
+        ['Rice','Food',500,'kg',100,c1.insertId],['Drinking Water','Water',300,'litres',75,c1.insertId],['Dry Food Packets','Food',150,'packets',30,c1.insertId],['First Aid Kits','Medical',40,'kits',10,c1.insertId],
+        ['Rice','Food',250,'kg',50,c2.insertId],['ORS Packets','Medical',100,'packets',20,c2.insertId]
+      ];
+      const itemIds=[];
+      for(const x of stock){const [r]=await pool.query('INSERT INTO inventory(item,category,quantity,unit,low_stock_threshold,camp_id) VALUES(?,?,?,?,?,?)',x);itemIds.push(r.insertId);}
+      const volunteerRows=[
+        ['Kunal Roy','9000000021','Distribution Support','Morning',c1.insertId],
+        ['Nisha Paul','9000000022','Medical Assistance','Evening',c1.insertId],
+        ['Tapan Ghosh','9000000023','Camp Coordination','Morning',c2.insertId]
+      ];
+      const volIds=[];
+      for(const v of volunteerRows){const [r]=await pool.query('INSERT INTO volunteers(full_name,phone,role,shift,camp_id) VALUES(?,?,?,?,?)',v);volIds.push(r.insertId);}
+      await pool.query('INSERT INTO distributions(family_id,item_id,quantity,notes,issued_by) VALUES(?,?,?,?,?)',[familyIds[0],itemIds[0],25,'Initial emergency rice distribution',staffId]);
+      await pool.query('UPDATE inventory SET quantity=quantity-25 WHERE item_id=?',[itemIds[0]]);
+      await pool.query('INSERT INTO health_records(person_id,condition_note,treatment,checkup_date,recorded_by) VALUES((SELECT person_id FROM persons WHERE full_name=? LIMIT 1),?,?,CURDATE(),?)',['Amit Das','Minor injury','First aid provided',staffId]);
+      await pool.query('INSERT INTO volunteer_attendance(vol_id,attendance_date,status,marked_by) VALUES(?,CURDATE(),?,?)',[volIds[0],'Present',staffId]);
+      await pool.query('INSERT INTO volunteer_attendance(vol_id,attendance_date,status,marked_by) VALUES(?,CURDATE(),?,?)',[volIds[1],'Present',staffId]);
+      console.log('Demo camps, families, beds, inventory, volunteers and activity records created.');
+    }
   }catch(e){console.error('Database connection/bootstrap failed:',e.message);}
   const port=Number(process.env.PORT||3000);app.listen(port,()=>console.log(`Cyclone Relief Camp running on port ${port}`));
 }
