@@ -90,7 +90,9 @@ async function bootstrap(){
     await pool.query('SELECT 1');
     const email=process.env.ADMIN_EMAIL||'admin@cyclonerelief.local';
     const [rows]=await pool.query('SELECT user_id FROM users WHERE email=?',[email]);
-    if(!rows.length){const hash=await bcrypt.hash(process.env.ADMIN_PASSWORD||'ChangeMe123!',12);await pool.query('INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,?)',[process.env.ADMIN_NAME||'System Administrator',email,hash,'admin']);console.log(`Initial admin created: ${email}`);}
+    const configuredPassword=process.env.ADMIN_PASSWORD||'ChangeMe123!';
+    if(!rows.length){const hash=await bcrypt.hash(configuredPassword,12);await pool.query('INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,?)',[process.env.ADMIN_NAME||'System Administrator',email,hash,'admin']);console.log(`Initial admin created: ${email}`);}
+    else if(process.env.RESET_ADMIN_PASSWORD==='true'){const hash=await bcrypt.hash(configuredPassword,12);await pool.query('UPDATE users SET password_hash=?,active=TRUE,role=\'admin\' WHERE email=?',[hash,email]);console.log(`Admin password reset completed: ${email}`);}
   }catch(e){console.error('Database connection/bootstrap failed:',e.message);}
   const port=Number(process.env.PORT||3000);app.listen(port,()=>console.log(`Cyclone Relief Camp running on port ${port}`));
 }
